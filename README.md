@@ -1,6 +1,6 @@
 # MySQL 只读 MCP
 
-通过 stdio 把多个 MySQL 8 数据库接入 AI 客户端。可按项目隔离连接，动态发现表结构，执行受限的只读 SELECT。独立版无需安装 Go 或管理应用，不启动 HTTP 服务。
+通过 stdio 把多个 MySQL 8 数据库接入 AI 客户端。可按项目隔离连接，动态发现表结构，执行受限的只读 SELECT。独立版无需安装 Go，不启动 HTTP 服务。
 
 ## 快速开始
 
@@ -118,14 +118,12 @@ codex mcp add mysql-readonly -- /absolute/path/mysql-readonly-mcp -config /absol
 需要 Go 1.26 或以上版本。在仓库根目录先按快速开始创建 `connections.json`，再构建。使用 `go run` 时应显式传入 `-config`，因为临时编译出的可执行文件在其他目录。
 
 ```sh
-go test -tags standalone -race ./...
-go vet -tags standalone ./...
-go build -tags standalone -trimpath -o mysql-readonly-mcp .
+go test -race ./...
+go vet ./...
+go build -trimpath -o mysql-readonly-mcp .
 ./mysql-readonly-mcp -list
 ```
 
-## 发布与可选组件
+## 发布
 
-推送与程序版本一致的 `vX.Y.Z` 标签后，GitHub Actions 会运行测试，构建三个系统的六个架构包，在运行器上解压并验证本机版本的 MCP 协议，发布模板和 SHA-256 校验文件。打包仅使用显式列出的文件，不收录 `connections.json`、本机目录或 `.app`。
-
-`macos/` 保留可选的本地管理界面源码。它只管理用户目录的连接，需要单独构建支持管理模式的程序。独立版不依赖这个组件，也不提供 `-manage`。
+推送与程序版本一致的 `vX.Y.Z` 标签后，GitHub Actions 会运行测试，构建三个系统的六个架构包，在运行器上解压并验证本机版本的 MCP 协议，发布模板和 SHA-256 校验文件。发布包只包含独立可执行文件、`connections.example.json`、使用说明和第三方许可，不包含真实配置或本机目录。

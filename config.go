@@ -19,10 +19,8 @@ import (
 )
 
 type config struct {
-	Project        string `json:"project,omitempty"`
-	Disabled       bool   `json:"disabled,omitempty"`
-	path           string
-	version        string
+	Project        string   `json:"project,omitempty"`
+	Disabled       bool     `json:"disabled,omitempty"`
 	Site           string   `json:"site"`
 	Aliases        []string `json:"aliases,omitempty"`
 	Address        string   `json:"address"`

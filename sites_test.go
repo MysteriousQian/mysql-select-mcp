@@ -103,7 +103,7 @@ func TestOnlyConfiguredSourcesAreLoaded(t *testing.T) {
 	home := t.TempDir()
 	other := config{Site: "demo", Address: "127.0.0.1:3306", Database: "example_db", User: "reader", Password: "fake", UTCOffset: "+00:00"}
 	otherFile := filepath.Join(home, ".config", "unrelated", "sites", "demo.json")
-	if _, err := writeProfile(otherFile, other, false); err != nil {
+	if _, err := writeProfile(otherFile, other); err != nil {
 		t.Fatal(err)
 	}
 	if all, err := localStore(home, "").all(); err != nil || len(all) != 0 {

@@ -12,4 +12,3 @@
 /.build/
 /dist/
 .DS_Store
-*.app/

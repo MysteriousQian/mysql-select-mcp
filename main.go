@@ -42,10 +42,6 @@ func run() error {
 	}
 	showVersion := flag.Bool("version", false, "输出版本并退出")
 	project := flag.String("project", "", "仅开放指定项目的连接")
-	var manager bool
-	if managerEnabled {
-		flag.BoolVar(&manager, "manage", false, "本机配置应用专用，通过标准输入接收单个管理请求")
-	}
 	path := flag.String("config", "", "指定连接配置文件，默认查找程序旁的 connections.json")
 	site := flag.String("site", "", "新连接名或要检查的连接名、别名")
 	aliases := flag.String("aliases", "", "新增连接的别名，多个别名以逗号分隔")
@@ -67,13 +63,13 @@ func run() error {
 	})
 	badProject := explicitProject && (!projectID.MatchString(*project) || strings.TrimSpace(*project) != *project)
 	if flag.NArg() != 0 || badProject ||
-		((manager || *setupFrom != "") && flag.NFlag() != 1) ||
+		(*setupFrom != "" && flag.NFlag() != 1) ||
 		(*initConfig && *testConfig) || (*list && (*initConfig || *testConfig)) ||
 		((*aliases != "" || *pin) && !*initConfig) || (*site != "" && !*initConfig && !*testConfig) {
 		return errors.New("参数错误，请使用 -h 查看帮助")
 	}
 	store := localStore(home, *path)
-	if !manager && !*initConfig && *setupFrom == "" {
+	if !*initConfig && *setupFrom == "" {
 		exe, err := os.Executable()
 		if err != nil {
 			return errors.New("无法确定程序所在目录")
@@ -84,9 +80,6 @@ func run() error {
 		}
 	}
 	store.project = *project
-	if manager {
-		return runManager(store, os.Stdin, os.Stdout)
-	}
 	switch {
 	case *setupFrom != "":
 		return store.setupFrom(*setupFrom)

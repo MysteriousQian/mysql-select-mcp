@@ -111,3 +111,62 @@ func TestPortableConfig(t *testing.T) {
 		t.Fatal("显式配置缺失时不应回退")
 	}
 }
+
+// 项目隔离、别名和热加载只依赖连接文件。
+func TestProjectScopedSelection(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "connections.json")
+	store, err := launchStore(home, path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := connectionFile{}
+	for _, name := range []string{"Warehouse", "CRM"} {
+		doc.Connections = append(doc.Connections, connectionEntry{config: config{
+			Project: name, Site: "test", Aliases: []string{"测试环境"}, Address: "127.0.0.1:3306",
+			Database: strings.ToLower(name), User: "reader", Password: "only-for-test", UTCOffset: "+08:00",
+		}})
+	}
+	save := func() {
+		t.Helper()
+		raw, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save()
+	for _, name := range []string{"", "test", "测试环境"} {
+		if _, err := store.resolve(name); err == nil {
+			t.Fatalf("不应自动选择 %q", name)
+		}
+	}
+	for name, db := range map[string]string{"crm/测试环境": "crm", "Warehouse/Test": "warehouse"} {
+		if got, err := store.resolve(name); err != nil || got.Database != db {
+			t.Errorf("连接 %q 选择失败 %v", name, err)
+		}
+	}
+	store.project = "CRM"
+	if got, err := store.resolve("test"); err != nil || got.Database != "crm" {
+		t.Fatal("项目筛选失败", err)
+	}
+	if _, err := store.resolve("Warehouse/test"); err == nil {
+		t.Fatal("不应允许跨项目选库")
+	}
+	doc.Connections[1].Disabled = true
+	save()
+	if _, err := store.resolve("test"); err == nil {
+		t.Fatal("停用后仍能选择该连接")
+	}
+	doc.Connections[1].Disabled = false
+	doc.Connections[1].Aliases = []string{"联调"}
+	save()
+	if got, err := store.resolve("联调"); err != nil || got.Database != "crm" {
+		t.Fatal("连接修改后未生效", err)
+	}
+	if _, err := store.resolve("测试环境"); err == nil {
+		t.Fatal("仍沿用了旧别名")
+	}
+}

@@ -21,7 +21,7 @@ if not license_file.is_file():  # Homebrew's libexec layout
 include(go("env", "GOVERSION"), [license_file])
 
 fmt = "{{if and .Module (not .Module.Main)}}{{.Module.Path}}\t{{.Module.Version}}\t{{.Module.Dir}}{{end}}"
-records = go("list", "-tags", "standalone", "-deps", "-f", fmt, ".")
+records = go("list", "-deps", "-f", fmt, ".")
 for row in sorted(set(records.splitlines())):
     name, version, directory = row.split("\t", 2)
     root = Path(directory)

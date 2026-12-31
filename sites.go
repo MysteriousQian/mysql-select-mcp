@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -83,7 +82,7 @@ func (all sites) validateNames() error {
 	return nil
 }
 
-// 配置文件的实际路径只在本机管理器内部使用，不使用来自客户端的路径。
+// 只按本机配置路径读取，客户端提供的连接名不参与路径拼接。
 func (s configStore) all() (sites, error) {
 	var all sites
 	read := func(path string) error {
@@ -91,12 +90,6 @@ func (s configStore) all() (sites, error) {
 		if err != nil {
 			return err
 		}
-		info, err := os.Stat(path)
-		if err != nil {
-			return errors.New("读取配置状态失败")
-		}
-		c.path = path
-		c.version = strconv.FormatInt(info.ModTime().UnixNano(), 10)
 		all = append(all, c)
 		return nil
 	}
@@ -212,10 +205,6 @@ func (s configStore) newPath(c config) (string, error) {
 		path = filepath.Join(s.dir, name+".json")
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-		// 改名保持旧文件路径，避免其他客户端的 -config 失效。旧名称可重新分配。
-		if s.dir != "" && err == nil && slices.ContainsFunc(all, func(other config) bool { return other.path == path && normalize(other.ref()) != normalize(c.ref()) }) {
-			return filepath.Join(s.dir, fmt.Sprintf("connection-%d.json", time.Now().UnixNano())), nil
-		}
 		return "", errors.New("配置已存在或无法检查，未覆盖原文件")
 	}
 	return path, nil
@@ -230,10 +219,10 @@ func (s configStore) save(c config) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return writeProfile(path, c, false)
+	return writeProfile(path, c)
 }
 
-func writeProfile(path string, c config, replace bool) (string, error) {
+func writeProfile(path string, c config) (string, error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
@@ -251,12 +240,6 @@ func writeProfile(path string, c config, replace bool) (string, error) {
 	}
 	if info, err := os.Stat(f.Name()); err != nil || info.Size() > 16384 {
 		return "", errors.New("配置文件超过 16 KiB")
-	}
-	if replace {
-		if err := os.Rename(f.Name(), path); err != nil {
-			return "", errors.New("无法更新本机配置")
-		}
-		return path, nil
 	}
 	if err := os.Link(f.Name(), path); err != nil {
 		return "", err

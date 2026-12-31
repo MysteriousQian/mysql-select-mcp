@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as directory:
             exe = "mysql-readonly-mcp" + (".exe" if windows else "")
             print("Building", stem, flush=True)
             subprocess.run([
-                "go", "build", "-mod=readonly", "-tags", "standalone", "-trimpath",
+                "go", "build", "-mod=readonly", "-trimpath",
                 "-buildvcs=false", "-ldflags=-s -w", "-o", str(tmp / exe), "."
             ], env=dict(os.environ, GOOS=system, GOARCH=arch, CGO_ENABLED="0"), check=True)
             path = archive(stem, exe, (tmp / exe).read_bytes(), windows)
