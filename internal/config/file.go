@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"bytes"
@@ -7,23 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 )
-
-// 只选择一次配置路径。每次调用重新读取该文件，缺失或无效时直接报错。
-func launchStore(explicit, project string) (configStore, error) {
-	if explicit == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return configStore{}, errors.New("无法确定程序所在目录")
-		}
-		explicit = filepath.Join(filepath.Dir(exe), "connections.json")
-	}
-	return configStore{manifest: explicit, project: project}, nil
-}
 
 type connectionFile struct {
 	Connections []connectionEntry `json:"connections"`
@@ -32,7 +19,7 @@ type connectionFile struct {
 }
 
 type connectionEntry struct {
-	config
+	Connection
 	PasswordEnv string `json:"password_env,omitempty"`
 }
 
@@ -75,7 +62,7 @@ func readConnections(path, project string) (sites, error) {
 		if item.Password != "" && !privateFile(info) {
 			return nil, errors.New("包含密码的连接文件仅允许本人读写，请将权限设为 0600")
 		}
-		if item.Disabled || (project != "" && normalize(item.projectName()) != normalize(project)) {
+		if item.Disabled || (project != "" && normalize(item.ProjectName()) != normalize(project)) {
 			continue
 		}
 		if item.PasswordEnv != "" {
@@ -96,7 +83,7 @@ func readConnections(path, project string) (sites, error) {
 		if err := item.validate(); err != nil {
 			return nil, fmt.Errorf("连接 %d，%w", i+1, err)
 		}
-		result = append(result, item.config)
+		result = append(result, item.Connection)
 	}
 	return result, nil
 }

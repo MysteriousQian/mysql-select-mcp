@@ -1,4 +1,4 @@
-package main
+package database
 
 import (
 	"crypto/sha256"
@@ -10,29 +10,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mysql-readonly-mcp/internal/config"
 )
 
-func TestSiteTLSFingerprint(t *testing.T) {
-	raw := strings.Repeat("ac", sha256.Size)
-	line := "sha256 Fingerprint=" + strings.Repeat("AC:", sha256.Size-1) + "AC"
-	for _, input := range []string{line, "  " + raw + "  ", strings.ToUpper(raw)} {
-		if value, err := normalizeFingerprint(input); err != nil || value != raw {
-			t.Error("应接受完整的 SHA-256 指纹", err)
-		}
-	}
-	for _, input := range []string{"", raw[:len(raw)-1], raw + "00", raw + ":", "MD5 Fingerprint=" + raw, "SHA256 Fingerprint=xx"} {
-		if _, err := normalizeFingerprint(input); !errors.Is(err, errFingerprint) {
-			t.Error("应拒绝缺失、畸形或非 SHA-256 指纹")
-		}
-	}
-	c := config{Site: "demo", Address: "/tmp/local.sock", Database: "demo", User: "reader", Password: "fake", UTCOffset: "+00:00", TLSFingerprint: line}
-	if c.validate() == nil {
-		t.Error("Unix socket 不可配置 TLS 指纹")
-	}
-	c.Address = "127.0.0.1:3306"
-	if err := c.validate(); err != nil {
-		t.Fatal(err)
-	}
+func TestPinnedLoopback(t *testing.T) {
+	c := config.Connection{Address: "127.0.0.1:3306", TLSFingerprint: strings.Repeat("ac", sha256.Size)}
 	cfg := connection(c)
 	if cfg.TLS == nil || cfg.TLS.VerifyConnection == nil || cfg.AllowFallbackToPlaintext {
 		t.Fatal("显式配置了指纹的回环地址也必须验证 TLS")
@@ -44,7 +27,7 @@ func TestVerifyPinnedLeaf(t *testing.T) {
 	defer s.Close()
 	cert := s.Certificate()
 	hash := sha256.Sum256(cert.Raw)
-	c := config{Address: "mysql.example.invalid:3306", TLSFingerprint: hex.EncodeToString(hash[:])}
+	c := config.Connection{Address: "mysql.example.invalid:3306", TLSFingerprint: hex.EncodeToString(hash[:])}
 	cfg := connection(c)
 	if cfg.TLS == nil || cfg.TLS.VerifyConnection == nil || cfg.AllowFallbackToPlaintext {
 		t.Fatal("未启用证书验证")

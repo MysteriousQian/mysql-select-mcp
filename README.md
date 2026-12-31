@@ -108,8 +108,27 @@ codex mcp add mysql-readonly -- /absolute/path/mysql-readonly-mcp -config /absol
 - 支持显式选列、JOIN ON、普通子查询、筛选、分组、排序、常见统计和日期函数。结果值为字符串或 null，以保留原始精度。未写 LIMIT 时最多返回 100 行，偏移上限 10000。
 - 解析器检查语法树，按当前库的[可读字段权限](https://dev.mysql.com/doc/refman/8.0/en/information-schema-columns-table.html)重建查询。拒绝写入、锁、文件操作、多语句、跨库、变量、`SELECT *`、CTE、UNION 和未支持的函数。允许 `COUNT(*)`。最多 8 个表来源，每个 SELECT 最多 48 列。单值最多 16 KiB，每页字段名和值合计最多 256 KiB。
 - 每次连接使用只读事务。单次 SELECT 限时 5 秒，数据库操作总计限时 15 秒，每进程最多并发两个请求。账号包含角色、写权限或授权选项时会被拒绝。
-- 工具按表名、列名、类型和注释过滤敏感字段、JSON 和二进制内容。过滤无法覆盖所有自定义字段和自由文本。请参考 [列级授权示例](grants.example.sql)，只授权可以交给 AI 客户端的数据。项目筛选不隔离拥有相同本机文件权限的其他程序。
+- 工具按表名、列名、类型和注释过滤敏感字段、JSON 和二进制内容。过滤无法覆盖所有自定义字段和自由文本。请参考 [列级授权示例](https://github.com/MysteriousQian/mysql-select-mcp/blob/main/examples/grants.sql)，只授权可以交给 AI 客户端的数据。项目筛选不隔离拥有相同本机文件权限的其他程序。
 - 非回环 TCP 默认校验证书链与主机名。若使用自动签发证书，可在可信的数据库主机或容器内执行 `openssl x509 -in /var/lib/mysql/server-cert.pem -noout -fingerprint -sha256`，按实际路径修改文件名。将指纹填入 `tls_cert_sha256`，勿从未认证的公网连接获取信任依据。
+
+## 项目结构
+
+```text
+.
+├── main.go                    # 命令行参数与 stdio 入口
+├── connections.example.json   # 可复制的连接模板
+├── connections.json           # 本机配置，Git 忽略
+├── internal/
+│   ├── config/                # 配置加载、项目选择、凭据与指纹格式校验
+│   ├── server/                # MCP 协议、工具注册与参数
+│   ├── database/              # MySQL 连接、TLS、权限、元数据和结果读取
+│   └── readonly/              # SQL 解析、字段策略和查询重建
+├── examples/grants.sql        # 按列授权示例
+├── release/                   # 打包、依赖声明和解压验证
+└── .github/workflows/         # 标签触发的自动发布
+```
+
+测试文件和实现放在同一 Go 包。工具参数和返回结构由 `server` 对接 MCP。执行查询时，`database` 先调用 `readonly` 解析语句，再读取表结构、重建查询并在只读事务中执行。
 
 ## 从源码运行
 

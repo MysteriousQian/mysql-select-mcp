@@ -1,4 +1,5 @@
-package main
+// Package config 从单个 JSON 文件中读取和选择连接。
+package config
 
 import (
 	"errors"
@@ -10,7 +11,8 @@ import (
 	"time"
 )
 
-type config struct {
+// Connection 仅用于建立数据库连接，不能直接作为工具响应。
+type Connection struct {
 	Project        string   `json:"project,omitempty"`
 	Disabled       bool     `json:"disabled,omitempty"`
 	Site           string   `json:"site"`
@@ -23,17 +25,26 @@ type config struct {
 	TLSFingerprint string   `json:"tls_cert_sha256,omitempty"`
 }
 
-var missingConfig = errors.New("暂无启用的连接，请在 connections.json 中填写连接并设置 disabled 为 false。不要在聊天中发送密码")
+var ErrNoConnections = errors.New("暂无启用的连接，请在 connections.json 中填写连接并设置 disabled 为 false。不要在聊天中发送密码")
 var offsetPattern = regexp.MustCompile("^([+-](0[0-9]|1[0-2]):[0-5][0-9]|[+]13:[0-5][0-9]|[+]14:00)$")
 
-func (c config) validate() error {
+func (c Connection) ProjectName() string {
+	if c.Project == "" {
+		return "默认"
+	}
+	return c.Project
+}
+
+func (c Connection) Ref() string { return c.ProjectName() + "/" + c.Site }
+
+func (c Connection) validate() error {
 	if c.Password == "" {
 		return errors.New("只读密码不能为空")
 	}
 	return c.validateTarget()
 }
 
-func (c config) validateTarget() error {
+func (c Connection) validateTarget() error {
 	if strings.TrimSpace(c.Site) == "" || c.Database == "" || c.User == "" || strings.EqualFold(c.User, "root") {
 		return errors.New("请填写连接、数据库名和非 root 专用只读账号")
 	}
@@ -48,7 +59,7 @@ func (c config) validateTarget() error {
 		if filepath.IsAbs(c.Address) {
 			return errors.New("证书指纹仅用于 TCP 地址")
 		}
-		if _, err := normalizeFingerprint(c.TLSFingerprint); err != nil {
+		if _, err := NormalizeFingerprint(c.TLSFingerprint); err != nil {
 			return err
 		}
 	}
@@ -58,7 +69,7 @@ func (c config) validateTarget() error {
 	return nil
 }
 
-func (c config) location() *time.Location {
+func (c Connection) location() *time.Location {
 	t, _ := time.Parse("-07:00", c.UTCOffset)
 	_, seconds := t.Zone()
 	return time.FixedZone(c.UTCOffset, seconds)

@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"encoding/json"
@@ -10,7 +10,8 @@ import (
 )
 
 func TestExampleIsInert(t *testing.T) {
-	data, err := os.ReadFile("connections.example.json")
+	path := filepath.Join("..", "..", "connections.example.json")
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +27,7 @@ func TestExampleIsInert(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	all, err := readConnections("connections.example.json", "")
+	all, err := readConnections(path, "")
 	if err != nil || len(all) > 0 {
 		t.Fatal("示例不应启用任何数据库", err)
 	}
@@ -40,7 +41,7 @@ func TestPortableConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s, err := launchStore(file, "")
+	s, err := NewStore(file, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +52,7 @@ func TestPortableConfig(t *testing.T) {
 	doc := `{"connections":[` + item + `,{"disabled":true}]}`
 	write(doc)
 	t.Setenv("MYSQL_MCP_TEST_PASSWORD", "test-value")
-	got, err := s.resolve("Demo/测试")
+	got, err := s.Resolve("Demo/测试")
 	if err != nil || got.Password != "test-value" || got.UTCOffset != "+08:00" {
 		t.Fatal("读取模板或密码环境变量失败", err)
 	}
@@ -60,11 +61,11 @@ func TestPortableConfig(t *testing.T) {
 		t.Fatal("旧配置应提示迁移，不能回退至用户目录")
 	}
 	write(strings.Replace(doc, "{", `{"include_user_connections":false,`, 1))
-	if _, err := s.resolve("qa"); err != nil {
+	if _, err := s.Resolve("qa"); err != nil {
 		t.Fatal("兼容旧版不合并配置", err)
 	}
 	s.project = "Existing"
-	if _, err := s.resolve("qa"); err == nil {
+	if _, err := s.Resolve("qa"); err == nil {
 		t.Fatal("跨项目读取")
 	}
 	s.project = ""
@@ -77,7 +78,7 @@ func TestPortableConfig(t *testing.T) {
 		t.Fatal("错误的环境变量名应被拒绝")
 	}
 	write(strings.Replace(doc, `"password_env":"MYSQL_MCP_TEST_PASSWORD"`, `"password":"not-a-real-password"`, 1))
-	if _, err := s.resolve("qa"); err != nil {
+	if _, err := s.Resolve("qa"); err != nil {
 		t.Fatal(err)
 	}
 	if runtime.GOOS != "windows" {
@@ -94,13 +95,13 @@ func TestPortableConfig(t *testing.T) {
 func TestProjectScopedSelection(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, "connections.json")
-	store, err := launchStore(path, "")
+	store, err := NewStore(path, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	doc := connectionFile{}
 	for _, name := range []string{"Warehouse", "CRM"} {
-		doc.Connections = append(doc.Connections, connectionEntry{config: config{
+		doc.Connections = append(doc.Connections, connectionEntry{Connection: Connection{
 			Project: name, Site: "test", Aliases: []string{"测试环境"}, Address: "127.0.0.1:3306",
 			Database: strings.ToLower(name), User: "reader", Password: "only-for-test", UTCOffset: "+08:00",
 		}})
@@ -117,34 +118,41 @@ func TestProjectScopedSelection(t *testing.T) {
 	}
 	save()
 	for _, name := range []string{"", "test", "测试环境"} {
-		if _, err := store.resolve(name); err == nil {
+		if _, err := store.Resolve(name); err == nil {
 			t.Fatalf("不应自动选择 %q", name)
 		}
 	}
 	for name, db := range map[string]string{"crm/测试环境": "crm", "Warehouse/Test": "warehouse"} {
-		if got, err := store.resolve(name); err != nil || got.Database != db {
+		if got, err := store.Resolve(name); err != nil || got.Database != db {
 			t.Errorf("连接 %q 选择失败 %v", name, err)
 		}
 	}
 	store.project = "CRM"
-	if got, err := store.resolve("test"); err != nil || got.Database != "crm" {
+	if got, err := store.Resolve("test"); err != nil || got.Database != "crm" {
 		t.Fatal("项目筛选失败", err)
 	}
-	if _, err := store.resolve("Warehouse/test"); err == nil {
+	if _, err := store.Resolve("Warehouse/test"); err == nil {
 		t.Fatal("不应允许跨项目选库")
 	}
 	doc.Connections[1].Disabled = true
 	save()
-	if _, err := store.resolve("test"); err == nil {
+	if _, err := store.Resolve("test"); err == nil {
 		t.Fatal("停用后仍能选择该连接")
 	}
 	doc.Connections[1].Disabled = false
 	doc.Connections[1].Aliases = []string{"联调"}
 	save()
-	if got, err := store.resolve("联调"); err != nil || got.Database != "crm" {
+	if got, err := store.Resolve("联调"); err != nil || got.Database != "crm" {
 		t.Fatal("连接修改后未生效", err)
 	}
-	if _, err := store.resolve("测试环境"); err == nil {
+	if _, err := store.Resolve("测试环境"); err == nil {
 		t.Fatal("仍沿用了旧别名")
+	}
+}
+
+func TestRejectInvalidOffset(t *testing.T) {
+	c := Connection{Site: "test", Address: "db.example.invalid:3306", Database: "demo", User: "reader", Password: "only-for-test", UTCOffset: "+00:00';"}
+	if c.validate() == nil {
+		t.Error("接受了非法时区")
 	}
 }

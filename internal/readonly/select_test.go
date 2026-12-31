@@ -1,7 +1,6 @@
-package main
+package readonly
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -28,14 +27,14 @@ func TestReadSQLRejectsUnsafeSyntax(t *testing.T) {
 		"SELECT id FROM system_config", "SELECT id FROM orders LIMIT 0", "SELECT id FROM orders LIMIT 101",
 		"SELECT id FROM orders LIMIT 2 OFFSET 10001", "SELECT id FROM orders LIMIT ?", "SELECT id FROM orders NATURAL JOIN users",
 	} {
-		if _, err := parseSelect(input); err == nil {
+		if _, err := Parse(input); err == nil {
 			t.Errorf("应拒绝 %s", input)
 		}
 	}
 }
 
 func TestSchemaProjectionAndBinding(t *testing.T) {
-	schema := map[string][]column{
+	schema := map[string][]Column{
 		"orders": {{Name: "id"}, {Name: "status"}, {Name: "uid"}, {Name: "created_at"}},
 		"users":  {{Name: "id"}, {Name: "code"}},
 	}
@@ -51,51 +50,49 @@ func TestSchemaProjectionAndBinding(t *testing.T) {
 		{"SELECT id FROM orders WHERE uid IN (SELECT id FROM users WHERE code='blue') AND status LIKE 'p%'", 100, []any{"blue", "p%"}},
 		{"SELECT id FROM orders WHERE status='hello; world';", 100, []any{"hello; world"}},
 	} {
-		plan, err := parseSelect(tc.input)
+		plan, err := Parse(tc.input)
 		if err != nil {
 			t.Errorf("%s %v", tc.input, err)
 			continue
 		}
-		s, err := plan.statement(schema)
-		if err != nil || s.limit != tc.limit || !slices.Equal(s.args, tc.args) || strings.Count(s.sql, "?") != len(tc.args) ||
-			!strings.Contains(s.sql, "FROM (SELECT") || strings.Contains(s.sql, "pending") || strings.Contains(s.sql, "hello; world") {
+		s, err := plan.Statement(schema)
+		if err != nil || s.Limit != tc.limit || !slices.Equal(s.Args, tc.args) || strings.Count(s.SQL, "?") != len(tc.args) ||
+			!strings.Contains(s.SQL, "FROM (SELECT") || strings.Contains(s.SQL, "pending") || strings.Contains(s.SQL, "hello; world") {
 			t.Errorf("%s 生成结果 %+v %v", tc.input, s, err)
 		}
 	}
-	plan, err := parseSelect("select id from orders")
+	plan, err := Parse("select id from orders")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = plan.statement(nil); !errors.Is(err, noTable) {
+	if _, err = plan.Statement(nil); !errors.Is(err, ErrNoTable) {
 		t.Error("缺少表权限时应拒绝")
 	}
 }
 
 func TestColumnPolicy(t *testing.T) {
-	for _, c := range []column{
+	for _, c := range []Column{
 		{Name: "access_token"}, {Name: "PrivateKey"}, {Name: "app_key"}, {Name: "pay_url"}, {Name: "authorization"},
 		{Name: "password_hash"}, {Name: "payload"}, {Name: "email"}, {Name: "userEmail"}, {Name: "loginPassword"}, {Name: "contact", Comment: "用户手机号"},
 		{Name: "opaque", Type: "json"}, {Name: "contents", Type: "blob"}, {Name: "remark", Comment: "签名密钥"},
 	} {
-		if safeColumn(c) {
+		if SafeColumn(c) {
 			t.Error("敏感列未过滤", c.Name)
 		}
 	}
 	for _, name := range []string{"id", "created_at", "status", "amount", "title", "category", "quantity"} {
-		if !safeColumn(column{Name: name}) {
+		if !SafeColumn(Column{Name: name}) {
 			t.Error("正常字段被拒绝", name)
 		}
 	}
 }
 
-func TestQueryValidationBeforeConnection(t *testing.T) {
-	c := config{Site: "example", Address: "unused.invalid:3306", UTCOffset: "+08:00"}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err := executeSQL(ctx, c, "DELETE FROM orders"); !errors.Is(err, invalidSQL) {
+func TestPlanTables(t *testing.T) {
+	plan, err := Parse("SELECT o.id FROM orders o JOIN customers c ON o.uid=c.id WHERE EXISTS (SELECT 1 FROM orders p WHERE p.uid=c.id)")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := describeTable(ctx, c, "mysql.user"); !errors.Is(err, noTable) {
-		t.Fatal(err)
+	if names := plan.Tables(); !slices.Equal(names, []string{"customers", "orders"}) {
+		t.Fatalf("基础表应按名称去重排序，得到 %v", names)
 	}
 }
