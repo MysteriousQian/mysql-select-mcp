@@ -24,7 +24,6 @@ Windows 用户可以在资源管理器里复制、重命名，确保扩展名为
 
 ```json
 {
-  "include_user_connections": false,
   "connections": [
     {
       "project": "Demo",
@@ -53,11 +52,10 @@ Windows 用户可以在资源管理器里复制、重命名，确保扩展名为
 | `utc_offset` | 固定时区偏移，默认 `+08:00` |
 | `tls_cert_sha256` | 可选的服务器证书 SHA-256 指纹，支持 OpenSSL 整行输出 |
 | `disabled` | 设为 `true` 时不加载此连接，启用需设为 `false` |
-| `include_user_connections` | 默认为 `false`。仅在希望合并当前用户目录下的已有连接时设为 `true` |
 
-配置选择顺序为显式 `-config /绝对路径/connections.json`、可执行文件旁的 `connections.json`、用户配置目录。程序不会扫描客户端的工作目录。只有示例文件时会提示先创建本地副本，不会误用用户目录里的其他连接。显式指定的配置缺失、格式错误或冲突时不会自动切换到其他库。
+**连接只从一个文件读取。** 指定 `-config` 时仅使用该文件，否则使用可执行文件旁的 `connections.json`。不扫描工作目录或用户目录。文件缺失、格式错误或没有启用的连接时，不会回退到其他配置。每次工具调用都会重新加载文件。
 
-兼容单连接 JSON，以及 `~/.config/mysql-readonly-mcp/config.json` 和 `~/.config/mysql-readonly-mcp/sites/*.json`。合并用户配置时请勿重复定义同一连接。仓库中的示例不包含任何现用账号凭据。
+从旧版升级时，请将每个旧连接对象移入同一个 `connections` 数组，保留项目名、别名和 TLS 指纹，删除 `include_user_connections`。旧模板中的 `false` 仍可读取，`true` 会提示迁移。使用 `-list` 和 `-check` 验证后，再清理原文件。新增、修改和停用连接均直接编辑本地 `connections.json`。
 
 ## 接入客户端
 

@@ -44,9 +44,9 @@ func TestGrantsAndConnection(t *testing.T) {
 
 func TestMCPWithoutCredentials(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "config.json")
+	path := filepath.Join(t.TempDir(), "connections.json")
 	ct, st := mcp.NewInMemoryTransports()
-	ss, err := server(configStore{file: path, dir: filepath.Join(filepath.Dir(path), "sites")}).Connect(ctx, st, nil)
+	ss, err := server(configStore{manifest: path}).Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,8 +66,8 @@ func TestMCPWithoutCredentials(t *testing.T) {
 		return res.Content[0].(*mcp.TextContent).Text
 	}
 	var listed siteList
-	if err := json.Unmarshal([]byte(call("list_sites", false)), &listed); err != nil || len(listed.Sites) != 0 {
-		t.Fatal("无配置时连接列表应为空", err)
+	if !strings.Contains(call("list_sites", true), "connections.json") {
+		t.Fatal("无配置时应返回文件配置引导")
 	}
 	if !strings.Contains(call("check_connection", true), "connections.json") {
 		t.Error("缺少配置引导")
@@ -75,10 +75,7 @@ func TestMCPWithoutCredentials(t *testing.T) {
 
 	// 同一个会话内更新配置，无需重启。只读目录不访问数据库。
 	c := config{Site: "test", Address: "db.example.invalid:3306", Database: "demo", User: "reader", Password: "only-for-test", UTCOffset: "+08:00"}
-	data, _ := json.Marshal(c)
-	if err = os.WriteFile(path, data, 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeTestConnections(t, path, c)
 	raw := call("list_sites", false)
 	if strings.Contains(raw, c.Password) || strings.Contains(raw, c.Address) || json.Unmarshal([]byte(raw), &listed) != nil || len(listed.Sites) != 1 || listed.Sites[0].Site != c.Site {
 		t.Error("list_sites 未正确返回脱敏连接目录")
@@ -87,7 +84,7 @@ func TestMCPWithoutCredentials(t *testing.T) {
 		if err = os.Chmod(path, 0644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = readConfig(path); err == nil {
+		if _, err = readConnections(path, ""); err == nil {
 			t.Error("允许了其他用户可读的文件")
 		}
 	}
@@ -116,7 +113,7 @@ func TestLoginFailureShowsSourceOnlyInCLI(t *testing.T) {
 
 func TestGenericServer(t *testing.T) {
 	ctx := t.Context()
-	store := localStore(t.TempDir(), "")
+	store := configStore{manifest: filepath.Join(t.TempDir(), "connections.json")}
 	ct, st := mcp.NewInMemoryTransports()
 	ss, err := server(store).Connect(ctx, st, nil)
 	if err != nil {
@@ -144,9 +141,7 @@ func TestGenericServer(t *testing.T) {
 		t.Fatal(names)
 	}
 	c := config{Project: "CRM", Site: "test", Database: "demo", Address: "example.invalid:3306", User: "reader", Password: "no-echo", UTCOffset: "+00:00"}
-	if _, err := store.save(c); err != nil {
-		t.Fatal(err)
-	}
+	writeTestConnections(t, store.manifest, c)
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_sites", Arguments: map[string]any{}})
 	if err != nil || res.IsError {
 		t.Fatal(err)

@@ -1,5 +1,4 @@
 {
-  "include_user_connections": false,
   "connections": [
     {
       "project": "Demo",

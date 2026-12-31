@@ -110,7 +110,7 @@ func dbError(err error) error {
 		}
 		return errors.New("MySQL 证书不符合服务器认证要求，请核对证书用途和证书链")
 	case errors.As(err, &tlsErr):
-		return errors.New("MySQL TLS 证书不受信任或与连接地址不匹配。若使用自动生成的证书，可在服务器上核对 SHA-256 指纹后用 -setup -tls-pin 配置")
+		return errors.New("MySQL TLS 证书不受信任或与连接地址不匹配。若使用自动生成的证书，请在服务器上核对 SHA-256 指纹并填写 connections.json 中的 tls_cert_sha256")
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return errors.New("目标拒绝连接，请核对 MySQL 监听端口或 SSH 隧道")
 	case errors.As(err, &op) && op.Op == "dial":

@@ -6,7 +6,6 @@ require (
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/pingcap/tidb/pkg/parser v0.0.0-20250421232622-526b2c79173d
-	golang.org/x/term v0.46.0
 )
 
 require (

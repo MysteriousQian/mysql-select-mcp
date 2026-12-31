@@ -1,31 +1,18 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 )
 
-// 默认从统一配置目录读取连接。显式 -config 只开放指定文件。
+// 配置由启动参数或程序所在目录确定，不根据连接名或查询内容拼接文件路径。
 type configStore struct {
 	manifest string
-	file     string
-	dir      string
 	project  string
-}
-
-func localStore(home, file string) configStore {
-	if file != "" {
-		return configStore{file: file}
-	}
-	root := filepath.Join(home, ".config", "mysql-readonly-mcp")
-	return configStore{file: filepath.Join(root, "config.json"), dir: filepath.Join(root, "sites")}
 }
 
 type sites []config
@@ -82,68 +69,16 @@ func (all sites) validateNames() error {
 	return nil
 }
 
-// 只按本机配置路径读取，客户端提供的连接名不参与路径拼接。
-func (s configStore) all() (sites, error) {
-	var all sites
-	read := func(path string) error {
-		c, err := readConfig(path)
-		if err != nil {
-			return err
-		}
-		all = append(all, c)
-		return nil
-	}
-	if err := read(s.file); err != nil && !errors.Is(err, missingConfig) {
+func (s configStore) load() (sites, error) {
+	all, err := readConnections(s.manifest, s.project)
+	if err != nil {
 		return nil, err
-	}
-	if s.dir != "" {
-		entries, err := os.ReadDir(s.dir)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, errors.New("无法读取本机连接目录")
-		}
-		for _, entry := range entries {
-			if !strings.HasSuffix(entry.Name(), ".json") || strings.HasPrefix(entry.Name(), ".") {
-				continue
-			}
-			if !entry.Type().IsRegular() {
-				return nil, errors.New("连接目录内的 JSON 必须是普通文件")
-			}
-			if err := read(filepath.Join(s.dir, entry.Name())); err != nil {
-				return nil, fmt.Errorf("连接配置 %s 加载失败，%w", entry.Name(), err)
-			}
-		}
 	}
 	if err := all.validateNames(); err != nil {
 		return nil, err
 	}
 	slices.SortFunc(all, func(a, b config) int { return strings.Compare(a.ref(), b.ref()) })
 	return all, nil
-}
-
-func (s configStore) load() (sites, error) {
-	var all sites
-	includeUser := true
-	var err error
-	if s.manifest != "" {
-		all, includeUser, err = readConnections(s.manifest, s.project)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if includeUser {
-		base, err := s.all()
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, base...)
-	}
-	if err := all.validateNames(); err != nil {
-		return nil, err
-	}
-	slices.SortFunc(all, func(a, b config) int { return strings.Compare(a.ref(), b.ref()) })
-	return slices.DeleteFunc(all, func(c config) bool {
-		return c.Disabled || (s.project != "" && normalize(c.projectName()) != normalize(s.project))
-	}), nil
 }
 
 func (s configStore) resolve(name string) (config, error) {
@@ -184,65 +119,3 @@ func (s configStore) resolve(name string) (config, error) {
 }
 
 var siteID = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}_.-]{0,63}$`)
-
-func (s configStore) newPath(c config) (string, error) {
-	if !siteID.MatchString(c.Site) {
-		return "", errors.New("连接名限 1 到 64 个字母、汉字、数字、点、下划线或连字符，开头需为字母、汉字或数字")
-	}
-	all, err := s.all()
-	if err != nil {
-		return "", err
-	}
-	if err := append(all, c).validateNames(); err != nil {
-		return "", err
-	}
-	path := s.file
-	if s.dir != "" {
-		name := c.Site
-		if c.Project != "" {
-			name = c.Project + "@" + name
-		}
-		path = filepath.Join(s.dir, name+".json")
-	}
-	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-		return "", errors.New("配置已存在或无法检查，未覆盖原文件")
-	}
-	return path, nil
-}
-
-// 临时文件不以 .json 结尾。完整关闭后才对读取方可见，且不覆盖既有文件。
-func (s configStore) save(c config) (string, error) {
-	if err := c.validate(); err != nil {
-		return "", err
-	}
-	path, err := s.newPath(c)
-	if err != nil {
-		return "", err
-	}
-	return writeProfile(path, c)
-}
-
-func writeProfile(path string, c config) (string, error) {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return "", err
-	}
-	f, err := os.CreateTemp(dir, ".setup-*")
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(f.Name())
-	enc := json.NewEncoder(f)
-	enc.SetIndent("", "  ")
-	writeErr := enc.Encode(c)
-	if err := f.Close(); err != nil || writeErr != nil {
-		return "", errors.New("无法保存只读配置")
-	}
-	if info, err := os.Stat(f.Name()); err != nil || info.Size() > 16384 {
-		return "", errors.New("配置文件超过 16 KiB")
-	}
-	if err := os.Link(f.Name(), path); err != nil {
-		return "", err
-	}
-	return path, nil
-}

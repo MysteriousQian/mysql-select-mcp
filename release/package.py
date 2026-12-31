@@ -26,7 +26,7 @@ if any(out.iterdir()):
 
 template = Path("connections.example.json").read_bytes()
 config = json.loads(template)
-if config["include_user_connections"] or not config["connections"] or any(
+if set(config) != {"connections"} or not config["connections"] or any(
     item.get("password") or item.get("tls_cert_sha256") or not item.get("disabled")
     for item in config["connections"]
 ):

@@ -26,7 +26,7 @@ func tool(name, description string) *mcp.Tool {
 	return &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}
 }
 
-const version = "3.2.0"
+const version = "3.3.0"
 
 func server(store configStore) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "mysql-readonly", Version: version}, &mcp.ServerOptions{
@@ -36,18 +36,10 @@ func server(store configStore) *mcp.Server {
 }
 
 func run() error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
 	showVersion := flag.Bool("version", false, "输出版本并退出")
 	project := flag.String("project", "", "仅开放指定项目的连接")
 	path := flag.String("config", "", "指定连接配置文件，默认查找程序旁的 connections.json")
-	site := flag.String("site", "", "新连接名或要检查的连接名、别名")
-	aliases := flag.String("aliases", "", "新增连接的别名，多个别名以逗号分隔")
-	pin := flag.Bool("tls-pin", false, "配置时从可信渠道输入当前连接 MySQL 服务器证书的 SHA-256 指纹")
-	setupFrom := flag.String("setup-from", "", "使用无密码的本机预填 JSON，交互验证后添加连接")
-	initConfig := flag.Bool("setup", false, "交互添加连接，验证后保存，不覆盖已有配置")
+	site := flag.String("site", "", "要检查的连接名、别名或项目/连接")
 	testConfig := flag.Bool("check", false, "检查指定连接的只读权限和表可见性")
 	list := flag.Bool("list", false, "列出项目、连接名、别名和时区，不连接数据库")
 	flag.Parse()
@@ -62,29 +54,14 @@ func run() error {
 		}
 	})
 	badProject := explicitProject && (!projectID.MatchString(*project) || strings.TrimSpace(*project) != *project)
-	if flag.NArg() != 0 || badProject ||
-		(*setupFrom != "" && flag.NFlag() != 1) ||
-		(*initConfig && *testConfig) || (*list && (*initConfig || *testConfig)) ||
-		((*aliases != "" || *pin) && !*initConfig) || (*site != "" && !*initConfig && !*testConfig) {
+	if flag.NArg() != 0 || badProject || (*list && *testConfig) || (*site != "" && !*testConfig) {
 		return errors.New("参数错误，请使用 -h 查看帮助")
 	}
-	store := localStore(home, *path)
-	if !*initConfig && *setupFrom == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return errors.New("无法确定程序所在目录")
-		}
-		store, err = launchStore(home, *path, exe)
-		if err != nil {
-			return err
-		}
+	store, err := launchStore(*path, *project)
+	if err != nil {
+		return err
 	}
-	store.project = *project
 	switch {
-	case *setupFrom != "":
-		return store.setupFrom(*setupFrom)
-	case *initConfig:
-		return store.setup(*site, *aliases, *pin)
 	case *list:
 		all, err := store.load()
 		if err != nil {
