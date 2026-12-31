@@ -1,0 +1,15 @@
+# 仅发布不含凭据的配置模板
+*.json
+!/connections.example.json
+.env
+.env.*
+*.pem
+*.key
+*.removed
+
+/mysql-readonly-mcp
+/mysql-readonly-mcp.exe
+/.build/
+/dist/
+.DS_Store
+*.app/

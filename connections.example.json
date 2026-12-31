@@ -1,0 +1,28 @@
+{
+  "include_user_connections": false,
+  "connections": [
+    {
+      "project": "Demo",
+      "site": "test",
+      "aliases": ["测试环境"],
+      "address": "127.0.0.1:3306",
+      "database": "example_db",
+      "user": "reader",
+      "password": "",
+      "utc_offset": "+08:00",
+      "tls_cert_sha256": "",
+      "disabled": true
+    },
+    {
+      "project": "Analytics",
+      "site": "report",
+      "aliases": ["报表库"],
+      "address": "db.example.com:3306",
+      "database": "analytics",
+      "user": "reader",
+      "password_env": "MYSQL_MCP_ANALYTICS_PASSWORD",
+      "utc_offset": "+00:00",
+      "disabled": true
+    }
+  ]
+}
